@@ -122,3 +122,30 @@ jobs:
           name: deep2run v2.0.${{ github.run_number }} (build-${{ github.run_number }})
           body: ${{ steps.notes.outputs.body }}
           files: deep2run-build-${{ github.run_number }}.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: deep2run-apk-build-${{ github.run_number }}
+          path: deep2run-build-${{ github.run_number }}.apk
+          retention-days: 90
+
+      - name: Write APK link to run summary
+        if: always()
+        run: |
+          REPO="${{ github.repository }}"
+          RUN_NUM="${{ github.run_number }}"
+          TAG="build-${RUN_NUM}"
+          APK="deep2run-build-${RUN_NUM}.apk"
+          REL_URL="https://github.com/${REPO}/releases/download/${TAG}/${APK}"
+          REL_PAGE="https://github.com/${REPO}/releases/tag/${TAG}"
+          ART_URL="https://github.com/${REPO}/actions/runs/${{ github.run_id }}#artifacts"
+          {
+            echo "## 📦 deep2run build-${RUN_NUM}"
+            echo ""
+            echo "| Источник | Ссылка |"
+            echo "|---|---|"
+            echo "| 🚀 Release APK (прямая, публичная) | [${APK}](${REL_URL}) |"
+            echo "| 📄 Страница релиза | [build-${RUN_NUM}](${REL_PAGE}) |"
+            echo "| 🗂 Артефакт этого run (нужен логин) | [Artifacts](${ART_URL}) |"
+          } >> $GITHUB_STEP_SUMMARY

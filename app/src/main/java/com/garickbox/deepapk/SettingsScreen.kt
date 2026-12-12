@@ -25,6 +25,8 @@ import com.garickbox.deepapk.api.LocalAppApiConfig
 import com.garickbox.deepapk.api.LocalAppApiServer
 import com.garickbox.deepapk.harness.HarnessRegistry
 import com.garickbox.deepapk.harness.McpHttpClient
+import com.garickbox.deepapk.settings.WorkerPoolDialog
+import com.garickbox.deepapk.worker.WorkerKeyPool
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,6 +62,7 @@ fun SettingsScreen(
     var showMcpDialog by remember { mutableStateOf(false) }
     var showApiDialog by remember { mutableStateOf(false) }
     var showMigrationDialog by remember { mutableStateOf(false) }
+    var showWorkerDialog by remember { mutableStateOf(false) }
     var apiRefreshKey by remember { mutableStateOf(0) }
     var keyLinkMeta by remember { mutableStateOf<ProviderMeta?>(null) }
 
@@ -155,12 +158,15 @@ fun SettingsScreen(
             SectionLabel("DeepSeek Harness и API")
             val activePluginsCount = remember(showHarnessDialog) { HarnessRegistry.enabledIds(ctx).size }
             val mcpCount = remember(showMcpDialog) { McpHttpClient.listServers(ctx).size }
+            val wkCount = remember(showWorkerDialog) { WorkerKeyPool.listKeys(ctx).size }
             val apiStatus = remember(apiRefreshKey, showApiDialog) {
                 if (LocalAppApiServer.isRunning()) "127.0.0.1:${LocalAppApiServer.currentPort()}"
                 else if (LocalAppApiConfig.isEnabled(ctx)) "Перезапуск…" else "Выкл"
             }
             SettingsCard(cardBg) {
-                SettingsRow("🧩", "Плагины Harness", "$activePluginsCount вкл.") { showHarnessDialog = true }
+                SettingsRow("🧩", "Плагины Harness / Оркестратор", "$activePluginsCount вкл.") { showHarnessDialog = true }
+                HorizontalDivider(color = dividerCol)
+                SettingsRow("🤖", "Субподрядчик (ключи)", if (wkCount == 0) "Авто (Gem)" else "$wkCount ключ.") { showWorkerDialog = true }
                 HorizontalDivider(color = dividerCol)
                 SettingsRow("🔌", "MCP HTTP-серверы", if (mcpCount == 0) "Нет" else "$mcpCount шт.") { showMcpDialog = true }
                 HorizontalDivider(color = dividerCol)
@@ -245,6 +251,7 @@ fun SettingsScreen(
     if (showTermuxTest) TermuxTestDialog { showTermuxTest = false }
     if (showPromptDialog) SystemPromptDialog(draft.systemPrompt, { saveNow(draft.copy(systemPrompt = it)); showPromptDialog = false }, { showPromptDialog = false })
     if (showHarnessDialog) HarnessPluginsDialog { showHarnessDialog = false }
+    if (showWorkerDialog) WorkerPoolDialog { showWorkerDialog = false }
     if (showMcpDialog) McpServersDialog { showMcpDialog = false }
     if (showApiDialog) LocalApiDialog(onStatusChanged = { apiRefreshKey++ }) { showApiDialog = false }
     if (showMigrationDialog) MigrationDialog(onImportedSettings = { draft = SettingsStore.load(ctx); onThemeChange(draft.themeMode) }) { showMigrationDialog = false }

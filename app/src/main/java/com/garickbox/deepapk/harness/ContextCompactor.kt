@@ -1,9 +1,12 @@
 package com.garickbox.deepapk.harness
 
+import android.content.Context
 import com.garickbox.deepapk.AppSettings
 import com.garickbox.deepapk.DeepSeekApi
 import com.garickbox.deepapk.Message
 import com.garickbox.deepapk.StreamEvent
+import com.garickbox.deepapk.worker.WorkerClient
+import com.garickbox.deepapk.worker.WorkerKeyPool
 
 object ContextCompactor {
     private const val KEEP_RECENT_TURNS = 6
@@ -33,24 +36,36 @@ object ContextCompactor {
         return totalChars > AUTO_COMPACT_CHAR_THRESHOLD
     }
 
-    suspend fun summarizePrefix(settings: AppSettings, olderMessages: List<Message>): String? {
-        if (olderMessages.isEmpty() || settings.activeKey().isBlank()) return null
+    suspend fun summarizePrefix(
+        settings: AppSettings,
+        olderMessages: List<Message>,
+        ctx: Context? = null
+    ): String? {
+        if (olderMessages.isEmpty()) return null
         val transcript = olderMessages.joinToString("\n\n") { m ->
             val role = if (m.role == "user") "USER" else "ASSISTANT"
             "$role: ${m.content.take(1200)}"
         }.take(24_000)
+        val sys = "Сожми историю диалога в компактную структурированную сводку (цели, изменённые файлы, ключевые решения, ошибки). Пиши кратко на русском."
+        val prompt = "Сделай сводку контекста:\n\n$transcript"
+
+        if (ctx != null && WorkerKeyPool.hasReadyPool(ctx, settings.geminiApiKey)) {
+            val wk = WorkerClient.askWorker(ctx, sys, prompt, maxTokens = 1600)
+            if (wk.ok && wk.text.isNotBlank()) return wk.text
+        }
+        if (settings.activeKey().isBlank()) return null
 
         val sumSettings = settings.copy(
             thinkingEnabled = false,
             webSearchEnabled = false,
             maxTokens = 2048,
-            systemPrompt = "Сожми историю диалога в компактную структурированную сводку (цели, изменённые файлы, ключевые решения, ошибки). Пиши кратко на русском."
+            systemPrompt = sys
         )
         val out = StringBuilder()
         var err = ""
         DeepSeekApi.chatStream(
             settings = sumSettings,
-            history = listOf(Message(role = "user", content = "Сделай сводку контекста:\n\n$transcript"))
+            history = listOf(Message(role = "user", content = prompt))
         ).collect { ev ->
             when (ev) {
                 is StreamEvent.Content -> out.append(ev.delta)

@@ -1,6 +1,8 @@
 package com.garickbox.deepapk
 
 import com.garickbox.deepapk.harness.HarnessTagRouter
+import com.garickbox.deepapk.scout.GitHubScoutParser
+import com.garickbox.deepapk.scout.ScoutProposal
 
 internal sealed class ChatFeedItem(val key: String) {
     data class UserBubble(val msgIdx: Int, val msg: Message) : ChatFeedItem("u_${msg.id}")
@@ -8,6 +10,8 @@ internal sealed class ChatFeedItem(val key: String) {
     data class AssistantPending(val msgIdx: Int, val msg: Message) : ChatFeedItem("p_${msg.id}")
     data class AssistantBlock(val msgIdx: Int, val msg: Message, val blockIdx: Int, val block: MdBlock) :
         ChatFeedItem("b_${msg.id}_$blockIdx")
+    data class AssistantScout(val msgIdx: Int, val msg: Message, val idx: Int, val proposal: ScoutProposal) :
+        ChatFeedItem("s_${msg.id}_$idx")
     data class AssistantFooter(val msgIdx: Int, val msg: Message) : ChatFeedItem("f_${msg.id}")
 }
 
@@ -39,8 +43,11 @@ internal fun buildChatFeedItems(
             add(ChatFeedItem.UserBubble(i, msg))
         } else {
             if (msg.reasoning.isNotBlank()) add(ChatFeedItem.AssistantReasoning(i, msg))
-            val clean = HarnessTagRouter.stripHarnessTags(
-                stripTermuxTags(stripDocReportForMarkdown(msg.content))
+            val proposals = GitHubScoutParser.parseProposals(msg.content)
+            val clean = GitHubScoutParser.stripProposals(
+                HarnessTagRouter.stripHarnessTags(
+                    stripTermuxTags(stripDocReportForMarkdown(msg.content))
+                )
             )
             val docRep = extractDocReport(msg.content)
             if (msg.content.isBlank() && streaming && i == messages.size - 1) {
@@ -50,6 +57,9 @@ internal fun buildChatFeedItems(
                     parseMarkdownBlocksCached(clean).forEachIndexed { bIdx, b ->
                         add(ChatFeedItem.AssistantBlock(i, msg, bIdx, b))
                     }
+                }
+                proposals.forEachIndexed { sIdx, prop ->
+                    add(ChatFeedItem.AssistantScout(i, msg, sIdx, prop))
                 }
                 if (docRep != null && !docRep.isComplete) {
                     add(
@@ -86,12 +96,16 @@ internal fun computeFeedPosForMsg(
             off += 1
         } else {
             if (pm.reasoning.isNotBlank()) off += 1
-            val st = HarnessTagRouter.stripHarnessTags(stripTermuxTags(stripDocReportForMarkdown(pm.content)))
+            val props = GitHubScoutParser.parseProposals(pm.content)
+            val st = GitHubScoutParser.stripProposals(
+                HarnessTagRouter.stripHarnessTags(stripTermuxTags(stripDocReportForMarkdown(pm.content)))
+            )
             val dr = extractDocReport(pm.content)
             if (pm.content.isBlank() && streaming && k == messages.size - 1) {
                 off += 1
             } else {
                 if (st.isNotBlank()) off += parseMarkdownBlocksCached(st).size
+                off += props.size
                 if (dr != null && !dr.isComplete) off += 1
             }
             if (pm.content.isNotBlank() && !(streaming && k == messages.size - 1)) off += 1

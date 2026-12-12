@@ -29,10 +29,12 @@ object UpdateChecker {
         .followRedirects(true)
         .build()
 
-    fun check(): UpdateInfo? {
+    fun check(repo: String = "Garickbox/deep2run"): UpdateInfo? {
+        val cleanRepo = repo.trim().removePrefix("https://github.com/").trim('/')
+            .ifBlank { "Garickbox/deep2run" }
         return try {
             val req = Request.Builder()
-                .url("https://api.github.com/repos/Garickbox/deep2run/releases/latest")
+                .url("https://api.github.com/repos/$cleanRepo/releases/latest")
                 .header("Accept", "application/vnd.github+json")
                 .build()
             client.newCall(req).execute().use { resp ->
@@ -120,7 +122,7 @@ object UpdateChecker {
         ) {
             Toast.makeText(
                 ctx,
-                "Разрешите установку для DeepApk и нажмите «Установить» ещё раз",
+                "Разрешите установку для deep2run и нажмите «Установить» ещё раз",
                 Toast.LENGTH_LONG
             ).show()
             val intent = Intent(

@@ -55,7 +55,8 @@ internal fun ChatTopBar(
     onSafClick: () -> Unit,
     onSelectProvider: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onNewChat: () -> Unit
+    onNewChat: () -> Unit,
+    onOpenCi: () -> Unit = {}
 ) {
     val barIconColor = MaterialTheme.colorScheme.onBackground
     Row(
@@ -142,6 +143,22 @@ internal fun ChatTopBar(
                         color = if (safOn) DeepSeekBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable { if (!streaming) onOpenCi() }
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "🚀 CI",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = DeepSeekBlue,
+                        maxLines = 1
                     )
                 }
             }

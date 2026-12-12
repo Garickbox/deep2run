@@ -1,7 +1,6 @@
 package com.garickbox.deepapk.harness
 
 import android.content.Context
-import com.garickbox.deepapk.TermuxBridge
 
 enum class HarnessPluginId(
     val id: String,
@@ -9,7 +8,10 @@ enum class HarnessPluginId(
     val subtitle: String,
     val defaultEnabled: Boolean
 ) {
-    CONTEXT_COMPACTOR("compaction", "Авто-компактификация", "Сжатие старых дампов и /compact", true),
+    CONTEXT_COMPACTOR("compaction", "Авто-компактификация", "Сжатие старых дампов и /compact через воркер", true),
+    WORKER_SAVER("worker", "Субподрядчик (экономия)", "Бесплатный/дешёвый воркер + ротация 2–4+ ключей", true),
+    CI_PIPELINE("ci_pipeline", "GitHub + Termux CI", "Статус билда, умный лог ошибок и релиз для любого репо", true),
+    SCOUT_PLANNER("scout", "Планёрка (GitHub Scout)", "Поиск решений на GitHub с карточками согласования", true),
     ASYNC_JOBS("jobs", "Фоновые задачи Termux", "<job_start>, <job_output>, <job_kill>", true),
     GOAL_TRACKER("goal", "Цели и результаты", "<goal_set>, <goal_done>, <present>", true),
     PLAN_MODE("plan", "Режим плана", "Утверждение плана перед правками (<plan_submit>)", true),
@@ -43,52 +45,9 @@ object HarnessRegistry {
     }
 
     fun buildPromptAddendum(ctx: Context, sessionId: String): String {
-        val enabled = enabledIds(ctx)
-        if (enabled.isEmpty()) return ""
-        val parts = mutableListOf<String>()
-
-        if (HarnessPluginId.ASYNC_JOBS in enabled && TermuxBridge.hasRunPermission(ctx)) {
-            parts.add(
-                "ФОНОВЫЕ ЗАДАЧИ (dsh-jobs): для долгих сборок/логов можно запускать асинхронно:\n" +
-                    "- <job_start>команда</job_start> — вернёт id (например j1)\n" +
-                    "- <job_list/>, <job_output id=\"j1\"/>, <job_kill id=\"j1\"/>"
-            )
-            val notices = AsyncJobManager.drainCompletionNotices()
-            if (notices.isNotBlank()) parts.add("ЗАВЕРШЁННЫЕ ФОНОВЫЕ ЗАДАЧИ:\n$notices")
-        }
-
-        if (HarnessPluginId.GOAL_TRACKER in enabled) {
-            val activeGoal = GoalAndPlanStore.getGoal(ctx, sessionId)
-            val goalLine = if (activeGoal != null && activeGoal.status == "ACTIVE") {
-                "Активная цель сессии: «${activeGoal.title}» (раунд ${activeGoal.roundCount}/${activeGoal.maxRounds}). "
-            } else ""
-            parts.add(
-                "${goalLine}ЦЕЛИ И ФАЙЛЫ: <goal_set title=\"цель\"/>, <goal_done summary=\"итог\"/>, " +
-                    "<present path=\"путь\" desc=\"описание\"/> для фиксации итоговых артефактов."
-            )
-        }
-
-        if (HarnessPluginId.PLAN_MODE in enabled) {
-            val plan = GoalAndPlanStore.getPlan(ctx, sessionId)
-            if (plan != null && !plan.approved) {
-                parts.add("ОЖИДАЕТСЯ ОДОБРЕНИЕ ПЛАНА «${plan.title}». Не меняй файлы, пока пользователь не одобрит.")
-            } else {
-                parts.add("РЕЖИМ ПЛАНА: для сложных задач сначала предложи план через <plan_submit title=\"Название\">шаги</plan_submit>.")
-            }
-        }
-
-        if (HarnessPluginId.DEV_TOOLKIT in enabled) {
-            parts.add("ЛОКАЛЬНЫЕ ИНСТРУМЕНТЫ (0 токенов): <tool_calc expr=\"...\"/>, <tool_json>{...}</tool_json>, <tool_regex pattern=\"...\">текст</tool_regex>.")
-        }
-
-        if (HarnessPluginId.MCP_HTTP in enabled) {
-            val servers = McpHttpClient.listServers(ctx)
-            if (servers.isNotEmpty()) {
-                val names = servers.joinToString(", ") { it.name }
-                parts.add("MCP-СЕРВЕРЫ ($names): вызывай <mcp_call server=\"имя\" tool=\"инструмент\">{\"arg\":1}</mcp_call>.")
-            }
-        }
-
-        return parts.joinToString("\n\n")
+        val parts = OrchestratorEngine.buildPromptParts(ctx, sessionId)
+        return listOf(parts.stablePrefix, parts.dynamicTail)
+            .filter { it.isNotBlank() }
+            .joinToString("\n\n")
     }
 }

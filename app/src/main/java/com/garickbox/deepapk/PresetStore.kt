@@ -35,8 +35,8 @@ data class PromptPreset(
 object PresetStore {
     private val lock = Any()
     private const val PREF_NAME = "deepapk_presets_meta"
-    private const val CURRENT_VER = 18
-    private val CORE_IDS = setOf("default", "termux", "docx_report", "deepapk_dev")
+    private const val CURRENT_VER = 19
+    private val CORE_IDS = setOf("default", "termux", "docx_report", "deepapk_dev", "scout")
     private val REMOVED_BUILTIN_IDS = setOf("patch_dev", "writer", "study", "translator", "concise")
 
     private fun file(ctx: Context) = File(ctx.filesDir, "presets.json")
@@ -80,7 +80,14 @@ object PresetStore {
             id = "deepapk_dev",
             name = "DeepApk Dev",
             emoji = "🛠",
-            prompt = readSkillAsset(ctx, "deepapk_dev.md", "Инженер разработки DeepApk (Termux + SAF)."),
+            prompt = readSkillAsset(ctx, "deepapk_dev.md", "Инженер разработки DeepApk / deep2run (Termux + SAF)."),
+            isBuiltIn = true
+        ),
+        PromptPreset(
+            id = "scout",
+            name = "Планёрка",
+            emoji = "🧭",
+            prompt = readSkillAsset(ctx, "scout.md", "Режим планёрки: ищи решения на GitHub и возвращай <scout_proposal> на согласование."),
             isBuiltIn = true
         )
     )

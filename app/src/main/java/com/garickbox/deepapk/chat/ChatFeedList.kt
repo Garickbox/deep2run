@@ -63,7 +63,8 @@ internal fun ChatFeedPane(
     onRetryMessage: (Int) -> Unit,
     onContinueMessage: (Int) -> Unit,
     onRetrySaf: () -> Unit,
-    onOpenAnchors: () -> Unit
+    onOpenAnchors: () -> Unit,
+    onScoutAction: (String) -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -150,6 +151,19 @@ internal fun ChatFeedPane(
                                 }
                             )
                         }
+                        is ChatFeedItem.AssistantScout -> ScoutProposalCard(
+                            proposal = item.proposal,
+                            isDark = isDark,
+                            onAcceptForProject = { p ->
+                                onScoutAction("✅ Беру в план решение из ${p.repo} (${p.title}). Сделай план внедрения в наш проект через <plan_submit>.")
+                            },
+                            onAcceptNewProject = { p ->
+                                onScoutAction("🆕 Создаём новый проект на базе ${p.repo} (${p.title}). Предложи структуру и стартовый план <plan_submit>.")
+                            },
+                            onReject = { p ->
+                                onScoutAction("❌ Решение ${p.repo} не подходит. Найди другую альтернативу на GitHub.")
+                            }
+                        )
                         is ChatFeedItem.AssistantFooter -> AssistantFooterCard(
                             msg = item.msg,
                             isLast = item.msgIdx == messages.size - 1,

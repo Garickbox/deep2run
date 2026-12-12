@@ -14,6 +14,7 @@ import com.garickbox.deepapk.harness.ContextCompactor
 import com.garickbox.deepapk.harness.GoalAndPlanStore
 import com.garickbox.deepapk.harness.HarnessPluginId
 import com.garickbox.deepapk.harness.HarnessRegistry
+import com.garickbox.deepapk.worker.WorkerKeyPool
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -80,14 +81,14 @@ fun ChatScreen(
     var showJobsDialog by remember { mutableStateOf(false) }
     var showPlanDialog by remember { mutableStateOf(false) }
     var showDeliverablesDialog by remember { mutableStateOf(false) }
+    var showCiDialog by remember { mutableStateOf(false) }
+    var workerBusy by remember { mutableStateOf(false) }
     var harnessRefreshKey by remember { mutableStateOf(0) }
     var sectorEnd by remember { mutableStateOf(messages.size) }
     var sectorStart by remember { mutableStateOf((messages.size - SECTOR_SIZE).coerceAtLeast(0)) }
     var showAttachMenu by remember { mutableStateOf(false) }
-
     fun resetSectorToTail() { sectorEnd = messages.size; sectorStart = (messages.size - SECTOR_SIZE).coerceAtLeast(0) }
     fun focusSectorAround(idx: Int) { sectorStart = (idx - 10).coerceAtLeast(0); sectorEnd = (idx + 20).coerceAtMost(messages.size) }
-
     val launchers = rememberChatLaunchers(
         scope, attachments, ocrBusy,
         { lbl -> projectLabel = lbl; projectAutoRead = true },
@@ -240,7 +241,8 @@ fun ChatScreen(
                 { scope.launch { drawerState.open() } }, { showPresetsDialog = true },
                 { if (!safConnected) launchers.pickTree() else showProjectFsDialog = true },
                 { pid -> val u = settings.copy(provider = pid); settings = u; SettingsStore.save(ctx, u) }, onOpenSettings,
-                { if (!streaming) { val s = ChatSession(System.currentTimeMillis().toString(), "Новый чат", System.currentTimeMillis(), emptyList()); sessions.add(0, s); switchSession(s); ChatStore.saveSessions(ctx, sessions.toList()) } }
+                { if (!streaming) { val s = ChatSession(System.currentTimeMillis().toString(), "Новый чат", System.currentTimeMillis(), emptyList()); sessions.add(0, s); switchSession(s); ChatStore.saveSessions(ctx, sessions.toList()) } },
+                onOpenCi = { showCiDialog = true }
             )
             ChatStatusBanners(safStatus, error) { error = "" }
             ChatHarnessBanner(
@@ -256,7 +258,8 @@ fun ChatScreen(
                 settings, isDark, safRetryOps, safRetryTargetIdx,
                 { n, b -> selectTextMsg = Message(role = "user", content = "$n\n\n$b") }, { contextMenuMsg = it },
                 { l, c -> openTermuxRunner(l, c, true) }, { idx -> messages.removeAt(idx); startStream() },
-                { idx -> startStream(continueTargetIdx = idx) }, { retrySafRead() }, { showAnchorsDialog = true }
+                { idx -> startStream(continueTargetIdx = idx) }, { retrySafRead() }, { showAnchorsDialog = true },
+                onScoutAction = { prompt -> if (!streaming) { messages.add(Message(role = "user", content = prompt)); persistCurrentSession(); startStream(scrollAnchorIdx = messages.size - 1) } }
             )
             ChatInputBar(
                 input, { input = it }, attachments, { attachments.removeAt(it) },
@@ -266,7 +269,9 @@ fun ChatScreen(
                 { val u = settings.copy(webSearchEnabled = !settings.webSearchEnabled); settings = u; SettingsStore.save(ctx, u) },
                 launchers.pickPhotoOcr, launchers.takeCameraOcr, launchers.pickFile,
                 { cancelRequested = true; safStatus = ""; autoTermuxHandle?.requestCancel(ctx); autoTermuxHandle = null; streamJob?.cancel() },
-                { sendCurrentInput() }
+                { sendCurrentInput() },
+                showWorkerBrief = WorkerKeyPool.hasReadyPool(ctx, settings.geminiApiKey), workerBusy = workerBusy,
+                onWorkerBrief = { launchWorkerBriefHelper(ctx, scope, input, projectLabel, { workerBusy = it }, { input = it }) }
             )
         }
     }
@@ -288,6 +293,7 @@ fun ChatScreen(
         showPlanDialog, sessionPlan, { showPlanDialog = false },
         { pl -> GoalAndPlanStore.setPlan(ctx, activeSessionId, pl.copy(approved = true)); harnessRefreshKey++; showPlanDialog = false; messages.add(Message(role = "user", content = "План «${pl.title}» одобрен. Приступай к реализации.")); persistCurrentSession(); startStream(scrollAnchorIdx = messages.size - 1) },
         { GoalAndPlanStore.setPlan(ctx, activeSessionId, null); harnessRefreshKey++; showPlanDialog = false },
-        showDeliverablesDialog, deliverables, { showDeliverablesDialog = false }
+        showDeliverablesDialog, deliverables, { showDeliverablesDialog = false },
+        showCiDialog, { showCiDialog = false }, { cmd -> openTermuxRunner("bash", cmd, true) }, { logText -> input = logText }
     )
 }

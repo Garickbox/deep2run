@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import com.garickbox.deepapk.chat.CiPipelineDialog
 import com.garickbox.deepapk.harness.DeliverableItem
 import com.garickbox.deepapk.harness.GoalAndPlanStore
 import com.garickbox.deepapk.harness.SessionGoal
@@ -86,7 +87,11 @@ internal fun ChatDialogsHost(
     onRejectPlan: (SessionPlan) -> Unit,
     showDeliverablesDialog: Boolean,
     deliverables: List<DeliverableItem>,
-    onDismissDeliverables: () -> Unit
+    onDismissDeliverables: () -> Unit,
+    showCiDialog: Boolean = false,
+    onDismissCi: () -> Unit = {},
+    onCiPush: (String) -> Unit = {},
+    onCiInsertLog: (String) -> Unit = {}
 ) {
     val ctx = LocalContext.current
 
@@ -204,4 +209,5 @@ internal fun ChatDialogsHost(
     if (showJobsDialog) HarnessJobsDialog(sessionGoal, onClearGoal, onDismissJobs)
     if (showPlanDialog && sessionPlan != null) PlanApprovalDialog(sessionPlan, { onApprovePlan(sessionPlan) }, { onRejectPlan(sessionPlan) }, onDismissPlan)
     if (showDeliverablesDialog && deliverables.isNotEmpty()) DeliverablesDialog(deliverables, onDismissDeliverables)
+    if (showCiDialog) CiPipelineDialog(onCiPush, onCiInsertLog, onDismissCi)
 }

@@ -2,11 +2,15 @@ package com.garickbox.deepapk
 
 import android.content.Context
 import android.widget.Toast
+import com.garickbox.deepapk.ci.CiLogTrimmer
 import com.garickbox.deepapk.harness.ContextCompactor
 import com.garickbox.deepapk.harness.GoalAndPlanStore
 import com.garickbox.deepapk.harness.HarnessPluginId
 import com.garickbox.deepapk.harness.HarnessRegistry
 import com.garickbox.deepapk.harness.HarnessTagRouter
+import com.garickbox.deepapk.harness.OrchestratorEngine
+import com.garickbox.deepapk.worker.WorkerClient
+import com.garickbox.deepapk.worker.WorkerKeyPool
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,7 +32,7 @@ internal object ChatStreamRunner {
         if (messages.size < 6) return "История пока слишком короткая для сжатия"
         val olderCount = messages.size - 4
         val summary = withContext(Dispatchers.IO) {
-            ContextCompactor.summarizePrefix(settings, messages.take(olderCount))
+            ContextCompactor.summarizePrefix(settings, messages.take(olderCount), ctx)
         } ?: return "Не удалось сжать контекст (проверь ключ/сеть)"
         val recent = messages.takeLast(4)
         messages.clear()
@@ -87,7 +91,20 @@ internal object ChatStreamRunner {
         val prunedHistory = if (HarnessRegistry.isEnabled(ctx, HarnessPluginId.CONTEXT_COMPACTOR)) {
             ContextCompactor.pruneStaleToolOutputs(rawHistory)
         } else rawHistory
-        val historySlice = capHistory(prunedHistory)
+
+        val activePreset = presets.firstOrNull { it.id == activePresetId } ?: presets.first()
+        val extraGlobal = if (settings.systemPrompt.trim() == AppSettings.DEFAULT_SYSTEM_PROMPT.trim()) "" else settings.systemPrompt.trim()
+        val canAutoTermux = projectAutoTermux && TermuxBridge.hasRunPermission(ctx)
+        val fsAdd = when {
+            projectAutoRead && ProjectFs.isReady(ctx) -> ProjectFs.systemPromptAddendum(ctx, autoTermux = canAutoTermux)
+            canAutoTermux -> ProjectFs.termuxAddendum()
+            else -> ""
+        }
+        val promptParts = OrchestratorEngine.buildPromptParts(ctx, sessionId)
+        val combinedExtra = listOf(extraGlobal, fsAdd, promptParts.stablePrefix)
+            .filter { it.isNotBlank() }.joinToString("\n\n")
+        val effectiveSettings = settings.copy(systemPrompt = activePreset.buildSystemPrompt(combinedExtra))
+        val historySlice = capHistory(OrchestratorEngine.appendDynamicTail(prunedHistory, promptParts.dynamicTail))
 
         val pendingContent = StringBuilder()
         val pendingReasoning = StringBuilder()
@@ -104,18 +121,6 @@ internal object ChatStreamRunner {
             )
             pendingReasoning.clear(); pendingContent.clear(); lastFlush = now
         }
-
-        val activePreset = presets.firstOrNull { it.id == activePresetId } ?: presets.first()
-        val extraGlobal = if (settings.systemPrompt.trim() == AppSettings.DEFAULT_SYSTEM_PROMPT.trim()) "" else settings.systemPrompt.trim()
-        val canAutoTermux = projectAutoTermux && TermuxBridge.hasRunPermission(ctx)
-        val fsAdd = when {
-            projectAutoRead && ProjectFs.isReady(ctx) -> ProjectFs.systemPromptAddendum(ctx, autoTermux = canAutoTermux)
-            canAutoTermux -> ProjectFs.termuxAddendum()
-            else -> ""
-        }
-        val harnessAdd = HarnessRegistry.buildPromptAddendum(ctx, sessionId)
-        val combinedExtra = listOf(extraGlobal, fsAdd, harnessAdd).filter { it.isNotBlank() }.joinToString("\n\n")
-        val effectiveSettings = settings.copy(systemPrompt = activePreset.buildSystemPrompt(combinedExtra))
 
         var wasCancelled = false
         var outPresets: List<PromptPreset>? = null
@@ -215,6 +220,7 @@ internal object ChatStreamRunner {
         if (termuxCmds.isNotEmpty()) {
             if (writeFailed) feedbackParts.add("[TERMUX SKIPPED] Патч SAF не применился — исправь патч.")
             else if (projectAutoTermux && TermuxBridge.hasRunPermission(ctx)) {
+                val wkCfg = WorkerKeyPool.loadConfig(ctx)
                 for (tc in termuxCmds) {
                     if (isCancelled()) break
                     val handle = TermuxJobHandle(); onAutoTermuxHandle(handle)
@@ -225,7 +231,16 @@ internal object ChatStreamRunner {
                     onAutoTermuxHandle(null)
                     if (isCancelled()) break
                     val icon = if (rc == 0) "\u2705" else "\u26A0\uFE0F"
-                    val cleanBody = body.trim().ifBlank { "(пусто)" }
+                    var cleanBody = body.trim().ifBlank { "(пусто)" }
+                    if (cleanBody.length > 3800) {
+                        val preTrim = CiLogTrimmer.trimBuildLog(cleanBody, 4500)
+                        cleanBody = if (wkCfg.autoCompressLargeLogs && WorkerKeyPool.hasReadyPool(ctx, settings.geminiApiKey)) {
+                            val wk = withContext(Dispatchers.IO) {
+                                WorkerClient.summarizeLargePayload(ctx, "Termux (${tc.cmd.take(40)})", preTrim, "Ошибки/итоги команды")
+                            }
+                            if (wk.ok) "[Сжато воркером ${wk.usedKeyLabel}]\n${wk.text}" else preTrim
+                        } else preTrim
+                    }
                     val fence = if (cleanBody.contains("```")) "````" else "```"
                     feedbackParts.add("[Файл: \uD83D\uDCBB termux $icon exit=$rc \u00B7 ${dur}с]\n${fence}text\n$cleanBody\n$fence")
                     if (rc != 0) break

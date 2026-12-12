@@ -54,7 +54,10 @@ internal fun ChatInputBar(
     onCameraOcr: () -> Unit,
     onPickFile: () -> Unit,
     onStop: () -> Unit,
-    onSend: () -> Unit
+    onSend: () -> Unit,
+    showWorkerBrief: Boolean = false,
+    workerBusy: Boolean = false,
+    onWorkerBrief: () -> Unit = {}
 ) {
     val cardBg = if (isDark) Color(0xFF1A1C22) else Color(0xFFFFFFFF)
     val cardBorder = if (isDark) Color(0xFF2D3139) else Color(0xFFE6E8EE)
@@ -143,6 +146,15 @@ internal fun ChatInputBar(
                     active = settings.webSearchEnabled,
                     isDark = isDark,
                     onClick = onToggleSearch
+                )
+            }
+            if (showWorkerBrief && input.trim().length >= 8) {
+                Spacer(Modifier.width(8.dp))
+                ModePill(
+                    label = if (workerBusy) "⏳ ТЗ…" else "✨ ТЗ",
+                    active = workerBusy,
+                    isDark = isDark,
+                    onClick = { if (!workerBusy && !streaming) onWorkerBrief() }
                 )
             }
             Spacer(Modifier.weight(1f))

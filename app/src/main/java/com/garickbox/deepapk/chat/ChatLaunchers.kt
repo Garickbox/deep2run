@@ -87,7 +87,7 @@ internal fun rememberChatLaunchers(
             onOcrJob(scope.launch {
                 onOcrState(true, 0, 0)
                 try {
-                    ocrPdf(ctx, uri, false) { c, t -> onOcrState(true, c, t) }
+                    ocrPdf(ctx, uri, forChat = false, onProgress = { c, t -> onOcrState(true, c, t) })
                     onOcrRefresh()
                 } catch (_: CancellationException) {
                 } finally {

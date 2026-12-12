@@ -189,5 +189,25 @@ internal fun initChatSessionsList(ctx: Context): List<ChatSession> {
     else listOf(ChatSession(System.currentTimeMillis().toString(), "Новый чат", System.currentTimeMillis(), emptyList()))
 }
 
-
-
+internal fun launchWorkerBriefHelper(
+    ctx: Context,
+    scope: CoroutineScope,
+    rawThought: String,
+    projectHint: String,
+    onBusy: (Boolean) -> Unit,
+    onResult: (String) -> Unit
+) {
+    onBusy(true)
+    scope.launch {
+        val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.garickbox.deepapk.worker.WorkerClient.expandUserThoughtToBrief(ctx, rawThought, projectHint)
+        }
+        onBusy(false)
+        if (res.ok) {
+            onResult(res.text)
+            Toast.makeText(ctx, "✨ ТЗ готово (${res.usedKeyLabel})", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(ctx, "Воркер: ${res.error}", Toast.LENGTH_SHORT).show()
+        }
+    }
+}

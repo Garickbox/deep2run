@@ -149,7 +149,7 @@ fun ChatScreen(
                 projectAutoRead, projectAutoTermux, toolDepth, { cancelRequested }, { if (safStatus.isNotEmpty()) safStatus = "" },
                 { safStatus = it }, {}, { autoTermuxHandle = it }, { error = it }
             )
-            outcome.updatedPresets?.let { presets = it }
+            outcome.updatedPresets?.let { presets = it.toMutableList() }
             if (outcome.retryOps.isNotEmpty()) { safRetryOps = outcome.retryOps; safRetryTargetIdx = outcome.retryTargetIdx }
             else { safRetryOps = emptyList(); safRetryTargetIdx = -1 }
             persistCurrentSession(); harnessRefreshKey++; streaming = false; streamJob = null
@@ -283,7 +283,7 @@ fun ChatScreen(
         { content -> val b = TermuxBridge.extractRunnableCodeBlocks(content).ifEmpty { TermuxBridge.extractAllCodeBlocks(content) }; when { b.isEmpty() -> Toast.makeText(ctx, "Нет блоков кода", Toast.LENGTH_SHORT).show(); b.size == 1 -> openTermuxRunner(b[0].lang, b[0].code, true); else -> codePickerBlocks = b } },
         codePickerBlocks, { codePickerBlocks = null }, { l, c, a -> openTermuxRunner(l, c, a) }, selectTextMsg, { selectTextMsg = null },
         termuxRunner, { termuxRunner = it }, { startTermuxRunner(it) }, showPresetsDialog, { showPresetsDialog = false }, { setChatPreset(it) },
-        editingPreset, { editingPreset = it }, { presets = it }, showProjectFsDialog, { showProjectFsDialog = false },
+        editingPreset, { editingPreset = it }, { presets = it.toMutableList() }, showProjectFsDialog, { showProjectFsDialog = false },
         projectLabel, projectAutoRead, projectAutoTermux, { projectAutoRead = it; ProjectFs.setEnabled(ctx, it) }, { projectAutoTermux = it; ProjectFs.setAutoTermux(ctx, it) },
         { showProjectFsDialog = false; launchers.pickTree() }, { ProjectFs.clearTree(ctx); projectLabel = ""; projectAutoRead = false; showProjectFsDialog = false },
         incomingSkill, onConsumeSkill, { switchSession(it) }, incomingShare, onConsumeShare,

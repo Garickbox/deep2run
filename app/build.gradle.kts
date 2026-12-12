@@ -58,7 +58,6 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
-        freeCompilerArgs += listOf("-Xnon-local-break-continue")
     }
 }
 

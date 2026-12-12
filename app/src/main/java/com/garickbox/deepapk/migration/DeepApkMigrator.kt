@@ -164,7 +164,8 @@ object DeepApkMigrator {
                 val existingIds = existing.map { it.id }.toMutableSet()
                 for (i in 0 until sArr.length()) {
                     val so = sArr.optJSONObject(i) ?: continue
-                    val id = so.optString("id").ifBlank { continue }
+                    val id = so.optString("id")
+                    if (id.isBlank()) continue
                     val mArr = so.optJSONArray("messages") ?: JSONArray()
                     val msgs = (0 until mArr.length()).mapNotNull { mi ->
                         val mo = mArr.optJSONObject(mi) ?: return@mapNotNull null
@@ -208,7 +209,8 @@ object DeepApkMigrator {
         var imported = 0
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            val id = o.optString("id").trim().ifBlank { continue }
+            val id = o.optString("id").trim()
+            if (id.isBlank()) continue
             val incoming = PromptPreset(
                 id = id,
                 name = o.optString("name", id),

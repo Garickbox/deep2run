@@ -73,7 +73,7 @@ object GitHubScoutClient {
         val enc = URLEncoder.encode(cleanQ, "UTF-8")
         val url = "https://api.github.com/search/repositories?q=$enc&sort=stars&order=desc&per_page=${limit.coerceIn(1, 8)}"
         return runCatching {
-            client.newCall(req(url, token).build()).execute().use { resp ->
+            client.newCall(req(url, token)).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) error("GitHub Search HTTP ${resp.code}: ${body.take(150)}")
                 val items = JSONObject(body).optJSONArray("items") ?: return@use emptyList()
@@ -98,7 +98,7 @@ object GitHubScoutClient {
         val url = if (cleanPath.isBlank()) "https://api.github.com/repos/$cleanRepo/readme"
         else "https://api.github.com/repos/$cleanRepo/contents/$cleanPath"
         return runCatching {
-            client.newCall(req(url, token).build()).execute().use { resp ->
+            client.newCall(req(url, token)).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) error("GitHub HTTP ${resp.code}: ${body.take(140)}")
                 if (body.trimStart().startsWith("[")) {

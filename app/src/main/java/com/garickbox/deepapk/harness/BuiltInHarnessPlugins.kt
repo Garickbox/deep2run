@@ -3,6 +3,8 @@ package com.garickbox.deepapk.harness
 import android.content.Context
 import com.garickbox.deepapk.ProjectFs
 import com.garickbox.deepapk.TermuxBridge
+import com.garickbox.deepapk.worker.WorkerClient
+import com.garickbox.deepapk.worker.WorkerKeyPool
 
 internal object AsyncJobsPlugin : AgentPlugin {
     override val pluginId = HarnessPluginId.ASYNC_JOBS
@@ -43,10 +45,16 @@ internal object AsyncJobsPlugin : AgentPlugin {
         Regex("""<job_output\b([^>]*)/?>""", RegexOption.IGNORE_CASE).findAll(rawAssistantText).forEach { m ->
             val id = ProjectFs.parseAttrs(m.groupValues[1])["id"].orEmpty()
             val rec = AsyncJobManager.get(id)
-            out.add(
-                if (rec == null) "[JOB $id] не найдена"
-                else "[JOB OUTPUT $id · ${rec.status}]\n${rec.tailOutput.ifBlank { "(пока пусто)" }}"
-            )
+            if (rec == null) {
+                out.add("[JOB $id] не найдена")
+            } else {
+                val rawOutput = rec.tailOutput.ifBlank { "(пока пусто)" }
+                val compressed = if (rawOutput.length > 3200 && WorkerKeyPool.loadConfig(ctx).autoCompressLargeLogs) {
+                    val wk = WorkerClient.summarizeLargePayload(ctx, "job $id ${rec.cmd.take(40)}", rawOutput, "Оставить только ошибки, предупреждения и финальный результат")
+                    if (wk.ok) "[Сводка Субподрядчика (${wk.usedKeyLabel})]\n${wk.text}" else rawOutput
+                } else rawOutput
+                out.add("[JOB OUTPUT $id · ${rec.status}]\n$compressed")
+            }
         }
         Regex("""<job_kill\b([^>]*)/?>""", RegexOption.IGNORE_CASE).findAll(rawAssistantText).forEach { m ->
             val id = ProjectFs.parseAttrs(m.groupValues[1])["id"].orEmpty()
@@ -180,7 +188,12 @@ internal object McpHttpPlugin : AgentPlugin {
             val srv = attrs["server"].orEmpty()
             val tool = attrs["tool"].orEmpty()
             if (srv.isNotBlank() && tool.isNotBlank()) {
-                out.add("[MCP $srv/$tool]\n${McpHttpClient.callTool(ctx, srv, tool, m.groupValues[2].trim())}")
+                val rawOutput = McpHttpClient.callTool(ctx, srv, tool, m.groupValues[2].trim())
+                val compressed = if (rawOutput.length > 3200 && WorkerKeyPool.loadConfig(ctx).autoCompressLargeLogs) {
+                    val wk = WorkerClient.summarizeLargePayload(ctx, "mcp $srv/$tool", rawOutput, "Сохранить ключевые поля и результат, без лишнего шума")
+                    if (wk.ok) "[Сводка Субподрядчика (${wk.usedKeyLabel})]\n${wk.text}" else rawOutput
+                } else rawOutput
+                out.add("[MCP $srv/$tool]\n$compressed")
             }
         }
         return out

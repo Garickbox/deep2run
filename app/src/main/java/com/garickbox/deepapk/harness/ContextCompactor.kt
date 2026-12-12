@@ -22,7 +22,12 @@ object ContextCompactor {
         return history.mapIndexed { idx, msg ->
             if (idx >= cutoff || msg.role != "user") return@mapIndexed msg
             val c = msg.content
-            if (!c.startsWith("[Файл:") && !c.contains("[SAF WRITE")) return@mapIndexed msg
+            val isToolOutput = c.startsWith("[Файл:") || c.contains("[SAF WRITE") ||
+                c.contains("[JOB ") || c.contains("[CI ") || c.contains("[WORKER") ||
+                c.contains("[SCOUT") || c.contains("[MCP ") || c.contains("[GOAL") ||
+                c.contains("[CALC ") || c.contains("[PLAN") || c.contains("[REGEX") ||
+                c.contains("[RELEASE ")
+            if (!isToolOutput) return@mapIndexed msg
             if (c.length <= MAX_STALE_TOOL_CHARS) return@mapIndexed msg
             val header = c.lineSequence().firstOrNull().orEmpty().take(90)
             val lines = c.count { it == '\n' } + 1
